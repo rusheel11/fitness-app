@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Health & Fitness Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --muted: #6b7280;
+      --accent: #2563eb;
+      --shadow: 0 6px 20px rgba(16,24,40,0.06);
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: #111827;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem 1.5rem;
+      background: linear-gradient(90deg, #fff 0%, #f8fafc 100%);
+      border-bottom: 1px solid #e6edf3;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.1rem;
+    }
+
+    .controls select, .controls button {
+      margin-left: 0.5rem;
+      padding: 0.5rem 0.7rem;
+      border-radius: 8px;
+      border: 1px solid #e6edf3;
+      background: white;
+      cursor: pointer;
+    }
+
+    .container {
+      flex: 1;
+      padding: 1.25rem;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+
+    .card {
+      background: var(--card);
+      padding: 1rem;
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      text-align: center;
+    }
+
+    .card h3 {
+      margin: 0 0 .25rem 0;
+      font-size: 0.95rem;
+    }
+
+    .card p {
+      margin: 0;
+      font-weight: 600;
+      font-size: 1.05rem;
+    }
+
+    .charts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+    }
+
+    .chart-card {
+      background: var(--card);
+      padding: 1rem;
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+    }
+
+    canvas {
+      max-height: 260px;
+      width: 100% !important;
+    }
+
+    footer {
+      padding: 1rem;
+      text-align: center;
+      color: var(--muted);
+      font-size: .9rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Health & Fitness Dashboard</h1>
+    <div class="controls">
+      <select id="range">
+        <option value="7">Last 7 days</option>
+        <option value="14">Last 14 days</option>
+        <option value="30" selected>Last 30 days</option>
+      </select>
+      <button id="refresh">Refresh</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="cards">
+      <div class="card"><h3>Steps</h3><p id="steps-summary">—</p></div>
+      <div class="card"><h3>Calories</h3><p id="cal-summary">—</p></div>
+      <div class="card"><h3>Water (L)</h3><p id="water-summary">—</p></div>
+      <div class="card"><h3>Sleep (hrs)</h3><p id="sleep-summary">—</p></div>
+    </section>
+
+    <section class="charts">
+      <div class="chart-card"><canvas id="stepsChart"></canvas></div>
+      <div class="chart-card"><canvas id="calChart"></canvas></div>
+      <div class="chart-card"><canvas id="waterChart"></canvas></div>
+      <div class="chart-card"><canvas id="sleepChart"></canvas></div>
+    </section>
+  </main>
+
+  <footer>
+    <small>Built with 💙 in JavaScript & Chart.js — customize or connect to APIs!</small>
+  </footer>
+
+  <script>
+    // Mock data generator
+    function generateSampleData(days = 30) {
+      const result = [];
+      const today = new Date();
+      for (let i = days - 1; i >= 0; i--) {
+        const d = new Date(today);
+        d.setDate(today.getDate() - i);
+        result.push({
+          date: d.toISOString().slice(0,10),
+          steps: Math.floor(5000 + Math.random()*7000),
+          calories: Math.floor(1800 + Math.random()*700),
+          water: +(1.5 + Math.random()*1.8).toFixed(2),
+          sleep: +(5 + Math.random()*3).toFixed(2)
+        });
+      }
+      return result;
+    }
+
+    let stepsChart, calChart, waterChart, sleepChart;
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('refresh').addEventListener('click', refresh);
+      document.getElementById('range').addEventListener('change', refresh);
+      initCharts();
+      refresh();
+    });
+
+    function lastN(data, n) {
+      return data.slice(-n);
+    }
+
+    function summarize(data) {
+      const sum = arr => arr.reduce((a,b)=>a+b,0);
+      const steps = sum(data.map(d=>d.steps));
+      const calories = Math.round(sum(data.map(d=>d.calories)));
+      const water = (sum(data.map(d=>d.water))).toFixed(1);
+      const sleep = (sum(data.map(d=>d.sleep))/data.length).toFixed(1);
+      return {steps, calories, water, sleep};
+    }
+
+    async function refresh() {
+      const days = parseInt(document.getElementById('range').value, 10);
+      const data = lastN(generateSampleData(30), days);
+      updateSummary(data);
+      updateCharts(data);
+    }
+
+    function updateSummary(data) {
+      const s = summarize(data);
+      document.getElementById('steps-summary').textContent = `${s.steps} steps`;
+      document.getElementById('cal-summary').textContent = `${s.calories} kcal`;
+      document.getElementById('water-summary').textContent = `${s.water} L`;
+      document.getElementById('sleep-summary').textContent = `${s.sleep} hrs avg`;
+    }
+
+    function initCharts() {
+      stepsChart = new Chart(document.getElementById('stepsChart'), {
+        type: 'bar',
+        data: { labels: [], datasets: [{ label: 'Steps', data: [], backgroundColor: '#60a5fa' }] },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+      calChart = new Chart(document.getElementById('calChart'), {
+        type: 'line',
+        data: { labels: [], datasets: [{ label: 'Calories', data: [], borderColor: '#f87171', fill:false }] },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+      waterChart = new Chart(document.getElementById('waterChart'), {
+        type: 'bar',
+        data: { labels: [], datasets: [{ label: 'Water (L)', data: [], backgroundColor: '#34d399' }] },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+      sleepChart = new Chart(document.getElementById('sleepChart'), {
+        type: 'line',
+        data: { labels: [], datasets: [{ label: 'Sleep (hrs)', data: [], borderColor: '#a78bfa', fill:true }] },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+    }
+
+    function updateCharts(data) {
+      const labels = data.map(d => d.date);
+      const steps = data.map(d => d.steps);
+      const cal = data.map(d => d.calories);
+      const water = data.map(d => d.water);
+      const sleep = data.map(d => d.sleep);
+
+      updateChart(stepsChart, labels, steps);
+      updateChart(calChart, labels, cal);
+      updateChart(waterChart, labels, water);
+      updateChart(sleepChart, labels, sleep);
+    }
+
+    function updateChart(chart, labels, data) {
+      chart.data.labels = labels;
+      chart.data.datasets[0].data = data;
+      chart.update();
+    }
+  </script>
+</body>
+</html>
